@@ -1061,7 +1061,7 @@ export const BulkOperationsWizardModal = observer(function BulkOperationsWizardM
               size="md"
               stretch="auto"
               type="button"
-              label={t("back")}
+              label={t("common.go_back")}
               onClick={() => setStep((prev) => (prev === 3 ? 2 : 1))}
               disabled={isSubmitting}
             />

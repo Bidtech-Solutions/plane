@@ -80,6 +80,9 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
           push: true
+          # Only the backend reads it: the instance version shown in god-mode.
+          build-args: |
+            APP_VERSION=${{ steps.img.outputs.tag }}
           tags: |
             ${{ steps.img.outputs.ref }}:${{ steps.img.outputs.tag }}
             ${{ steps.img.outputs.ref }}:latest

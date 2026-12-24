@@ -65,7 +65,8 @@ x-app-env: &app-env
   AMQP_URL: ${AMQP_URL:-amqp://${RABBITMQ_USER:-plane}:${RABBITMQ_PASSWORD:-plane}@${RABBITMQ_HOST:-plane-mq}:${RABBITMQ_PORT:-5672}/${RABBITMQ_VHOST:-plane}}
   API_KEY_RATE_LIMIT: ${API_KEY_RATE_LIMIT:-60/minute}
   AUTHENTICATION_RATE_LIMIT: ${AUTHENTICATION_RATE_LIMIT:-10/minute}
-  NUM_PROXIES: ${NUM_PROXIES:-}
+  # Traefik and the Plane proxy both sit in front of the API: two hops.
+  NUM_PROXIES: ${NUM_PROXIES:-2}
   MINIO_ENDPOINT_SSL: ${MINIO_ENDPOINT_SSL:-0}
   LIVE_SERVER_SECRET_KEY: ${LIVE_SERVER_SECRET_KEY}
   WEBHOOK_ALLOWED_IPS: ${WEBHOOK_ALLOWED_IPS:-}
@@ -74,6 +75,8 @@ x-app-env: &app-env
 services:
   web:
     image: ghcr.io/bidtech-solutions/plane-frontend:${APP_RELEASE:-latest}
+    environment:
+      WEB_ASSET_RATE_LIMIT: ${WEB_ASSET_RATE_LIMIT:-3000}
     deploy:
       replicas: ${WEB_REPLICAS:-1}
       restart_policy:
@@ -103,6 +106,8 @@ services:
 
   admin:
     image: ghcr.io/bidtech-solutions/plane-admin:${APP_RELEASE:-latest}
+    environment:
+      ADMIN_ASSET_RATE_LIMIT: ${ADMIN_ASSET_RATE_LIMIT:-3000}
     deploy:
       replicas: ${ADMIN_REPLICAS:-1}
       restart_policy:
