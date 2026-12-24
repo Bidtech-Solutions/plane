@@ -252,7 +252,8 @@
       "wizard": "Bulk Edit",
       "move": "Move",
       "archive": "Archive",
-      "delete": "Delete"
+      "delete": "Delete",
+      "export": "匯出"
     },
     "wizard": {
       "title": "Bulk Operations",
@@ -311,7 +312,14 @@
       "unsubscribe_success": "Unsubscribed from {count} work item(s).",
       "archive_success": "Archived {count} work item(s).",
       "delete_success": "Deleted {count} work item(s).",
-      "error_message": "Failed to complete bulk operation. Please try again."
+      "error_message": "Failed to complete bulk operation. Please try again.",
+      "export_title": "匯出完成",
+      "export_success": "已將 {count, plural, one {# 個工作項目} other {# 個工作項目}}匯出至 {filename}。",
+      "export_error": "無法匯出所選工作項目，請再試一次。"
+    },
+    "export": {
+      "xlsx": "Excel (.xlsx)",
+      "csv": "CSV (.csv)"
     }
   }
 }

@@ -10,6 +10,7 @@ from plane.app.views import (
     BulkMoveIssuesEndpoint,
     BulkOperationIssuesEndpoint,
     BulkSubscribeIssuesEndpoint,
+    BulkExportIssuesEndpoint,
     SubIssuesEndpoint,
     IssueLinkViewSet,
     IssueAttachmentEndpoint,
@@ -117,6 +118,11 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/bulk-subscribe-issues/",
         BulkSubscribeIssuesEndpoint.as_view(),
         name="bulk-subscribe-issues",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/bulk-export-issues/",
+        BulkExportIssuesEndpoint.as_view(),
+        name="bulk-export-issues",
     ),
     ##
     path(

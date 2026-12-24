@@ -115,8 +115,9 @@ def _style_table_header(ws, row_idx: int, col_count: int) -> None:
         cell.border = CELL_BORDER
 
 
-def _write_detail_row(ws, row_idx: int, number: int, item: dict[str, Any], zebra: bool) -> None:
-    values = [
+def detail_row_values(number: int, item: dict[str, Any]) -> list[Any]:
+    """One row's cell values, in DETAIL_HEADERS order, sanitized against formula injection."""
+    return [
         number,
         _safe(item.get("identifier", "")),
         _safe(item.get("name", "")),
@@ -134,6 +135,10 @@ def _write_detail_row(ws, row_idx: int, number: int, item: dict[str, Any], zebra
         _safe(item.get("estimate", "")),
         _safe(item.get("description", "")),
     ]
+
+
+def _write_detail_row(ws, row_idx: int, number: int, item: dict[str, Any], zebra: bool) -> None:
+    values = detail_row_values(number, item)
     for col_idx, val in enumerate(values, start=1):
         cell = ws.cell(row=row_idx, column=col_idx, value=val)
         cell.font = BODY_FONT

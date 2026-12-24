@@ -135,6 +135,7 @@ from .issue.bulk import (
     BulkMoveIssuesEndpoint,
     BulkOperationIssuesEndpoint,
     BulkSubscribeIssuesEndpoint,
+    BulkExportIssuesEndpoint,
 )
 
 from .issue.attachment import (

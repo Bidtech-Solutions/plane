@@ -4,9 +4,11 @@
 
 import json
 from datetime import date
+from uuid import UUID
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, models, transaction
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
@@ -31,6 +33,14 @@ from plane.db.models import (
     State,
     StateGroup,
     Workspace,
+)
+from plane.utils.exporters.schemas.issue import get_issue_last_cycles_dict
+from plane.utils.exporters.selected_work_items import generate_selected_csv, generate_selected_workbook
+from plane.utils.exporters.work_item_rows import (
+    WORK_ITEM_ROW_PREFETCH_RELATED,
+    WORK_ITEM_ROW_SELECT_RELATED,
+    build_work_item_row,
+    format_user_name,
 )
 from plane.utils.host import base_host
 from plane.utils.uuid import convert_uuid_to_integer
@@ -615,3 +625,69 @@ class BulkSubscribeIssuesEndpoint(BaseAPIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+MAX_EXPORT_ISSUES = 1000
+EXPORT_FORMATS = {
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "csv": "text/csv; charset=utf-8",
+}
+
+
+class BulkExportIssuesEndpoint(BaseAPIView):
+    """Download the selected work items as an Excel (.xlsx, with the Bidtech logo) or CSV file."""
+
+    @allow_permission([ROLE.ADMIN, ROLE.MEMBER])
+    def post(self, request, slug, project_id):
+        export_format = str(request.data.get("format") or "xlsx").strip().lower()
+        if export_format not in EXPORT_FORMATS:
+            return Response({"error": "format must be 'xlsx' or 'csv'"}, status=status.HTTP_400_BAD_REQUEST)
+
+        raw_ids = request.data.get("issue_ids")
+        if not isinstance(raw_ids, list) or not raw_ids:
+            return Response(
+                {"error": "issue_ids is required and must be a non-empty list"}, status=status.HTTP_400_BAD_REQUEST
+            )
+        try:
+            issue_ids = list(dict.fromkeys(str(UUID(str(i))) for i in raw_ids))
+        except ValueError:
+            return Response({"error": "issue_ids must be UUIDs"}, status=status.HTTP_400_BAD_REQUEST)
+        if len(issue_ids) > MAX_EXPORT_ISSUES:
+            return Response(
+                {"error": f"Maximum {MAX_EXPORT_ISSUES} work items can be exported at once"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        issues_qs = (
+            Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id, pk__in=issue_ids)
+            .select_related(*WORK_ITEM_ROW_SELECT_RELATED)
+            .prefetch_related(*WORK_ITEM_ROW_PREFETCH_RELATED)
+            .order_by("sequence_id")
+        )
+        issues = list(issues_qs)
+        if not issues:
+            return Response({"error": "No matching work items found"}, status=status.HTTP_404_NOT_FOUND)
+
+        last_cycles = get_issue_last_cycles_dict(issues_qs)
+        rows = [build_work_item_row(issue, last_cycles) for issue in issues]
+        project = issues[0].project
+        generated_at = timezone.localtime(timezone.now())
+        filename = f"work-items-{project.identifier.lower()}-{generated_at:%Y%m%d-%H%M}.{export_format}"
+
+        if export_format == "csv":
+            content = generate_selected_csv(rows)
+        else:
+            content = generate_selected_workbook(
+                {
+                    "workspace_name": project.workspace.name,
+                    "project_name": project.name,
+                    "exported_by": format_user_name(request.user),
+                    "generated_at": f"{generated_at:%Y-%m-%d %H:%M}",
+                },
+                rows,
+            )
+
+        response = HttpResponse(content, content_type=EXPORT_FORMATS[export_format])
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response["Access-Control-Expose-Headers"] = "Content-Disposition"
+        return response

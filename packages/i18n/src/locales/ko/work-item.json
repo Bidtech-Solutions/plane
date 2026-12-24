@@ -252,7 +252,8 @@
       "wizard": "Bulk Edit",
       "move": "Move",
       "archive": "Archive",
-      "delete": "Delete"
+      "delete": "Delete",
+      "export": "내보내기"
     },
     "wizard": {
       "title": "Bulk Operations",
@@ -311,7 +312,14 @@
       "unsubscribe_success": "Unsubscribed from {count} work item(s).",
       "archive_success": "Archived {count} work item(s).",
       "delete_success": "Deleted {count} work item(s).",
-      "error_message": "Failed to complete bulk operation. Please try again."
+      "error_message": "Failed to complete bulk operation. Please try again.",
+      "export_title": "내보내기 완료",
+      "export_success": "작업 항목 {count, plural, one {#개} other {#개}}를 {filename}(으)로 내보냈습니다.",
+      "export_error": "선택한 작업 항목을 내보내지 못했습니다. 다시 시도하십시오."
+    },
+    "export": {
+      "xlsx": "Excel (.xlsx)",
+      "csv": "CSV (.csv)"
     }
   }
 }

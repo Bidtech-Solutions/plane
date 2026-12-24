@@ -252,7 +252,8 @@
       "wizard": "Bulk Edit",
       "move": "Move",
       "archive": "Archive",
-      "delete": "Delete"
+      "delete": "Delete",
+      "export": "Exportovať"
     },
     "wizard": {
       "title": "Bulk Operations",
@@ -311,7 +312,14 @@
       "unsubscribe_success": "Unsubscribed from {count} work item(s).",
       "archive_success": "Archived {count} work item(s).",
       "delete_success": "Deleted {count} work item(s).",
-      "error_message": "Failed to complete bulk operation. Please try again."
+      "error_message": "Failed to complete bulk operation. Please try again.",
+      "export_title": "Export je pripravený",
+      "export_success": "{count, plural, one {Exportovaná # pracovná položka} few {Exportované # pracovné položky} many {Exportovanej # pracovnej položky} other {Exportovaných # pracovných položiek}} do {filename}.",
+      "export_error": "Vybrané pracovné položky sa nepodarilo exportovať. Skúste to prosím znova."
+    },
+    "export": {
+      "xlsx": "Excel (.xlsx)",
+      "csv": "CSV (.csv)"
     }
   }
 }

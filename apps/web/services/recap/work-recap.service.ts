@@ -5,6 +5,7 @@
  */
 
 import { API_BASE_URL } from "@plane/constants";
+import { extractFilename, saveBlob } from "@/helpers/file-download.helper";
 import { APIService } from "@/services/api.service";
 
 export type TWorkRecapScope = "mine" | "all";
@@ -66,17 +67,6 @@ export type TWorkRecapPreviewResponse = {
   items: TWorkRecapItem[];
 };
 
-function extractFilename(contentDisposition: string | undefined, fallback: string): string {
-  if (!contentDisposition) return fallback;
-  const match = /filename\*?=(?:UTF-8''|")?([^";\n]+)"?/i.exec(contentDisposition);
-  if (!match?.[1]) return fallback;
-  try {
-    return decodeURIComponent(match[1].trim());
-  } catch {
-    return match[1].trim();
-  }
-}
-
 export class WorkRecapService extends APIService {
   constructor() {
     super(API_BASE_URL);
@@ -127,17 +117,7 @@ export class WorkRecapService extends APIService {
     const fallbackName = `work-recap-${workspaceSlug}-${filters.start_date}_to_${filters.end_date}.xlsx`;
     const filename = extractFilename(response.headers?.["content-disposition"], fallbackName);
 
-    const blob = new Blob([response.data], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", filename);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.URL.revokeObjectURL(url);
+    saveBlob(response.data, filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     return filename;
   }

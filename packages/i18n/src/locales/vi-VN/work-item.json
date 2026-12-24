@@ -252,7 +252,8 @@
       "wizard": "Bulk Edit",
       "move": "Move",
       "archive": "Archive",
-      "delete": "Delete"
+      "delete": "Delete",
+      "export": "Xuất"
     },
     "wizard": {
       "title": "Bulk Operations",
@@ -311,7 +312,14 @@
       "unsubscribe_success": "Unsubscribed from {count} work item(s).",
       "archive_success": "Archived {count} work item(s).",
       "delete_success": "Deleted {count} work item(s).",
-      "error_message": "Failed to complete bulk operation. Please try again."
+      "error_message": "Failed to complete bulk operation. Please try again.",
+      "export_title": "Đã xuất xong",
+      "export_success": "Đã xuất {count, plural, one {# mục công việc} other {# mục công việc}} sang {filename}.",
+      "export_error": "Không thể xuất các mục công việc đã chọn. Vui lòng thử lại."
+    },
+    "export": {
+      "xlsx": "Excel (.xlsx)",
+      "csv": "CSV (.csv)"
     }
   }
 }

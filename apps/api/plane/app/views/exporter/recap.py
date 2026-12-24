@@ -16,6 +16,12 @@ from rest_framework.response import Response
 from plane.app.permissions import ROLE, allow_permission
 from plane.db.models import Issue, Project, StateGroup, User, Workspace, WorkspaceMember
 from plane.utils.exporters.recap_excel import generate_recap_workbook
+from plane.utils.exporters.work_item_rows import (
+    WORK_ITEM_ROW_PREFETCH_RELATED,
+    WORK_ITEM_ROW_SELECT_RELATED,
+    build_work_item_row,
+    format_user_name,
+)
 from plane.utils.exporters.schemas.issue import get_issue_last_cycles_dict
 
 from .. import BaseAPIView
@@ -72,11 +78,6 @@ def _parse_bool(raw: Any, default: bool = True) -> bool:
     if isinstance(raw, bool):
         return raw
     return str(raw).strip().lower() in ("true", "1", "yes")
-
-
-def _format_user_name(user: User) -> str:
-    full_name = f"{user.first_name or ''} {user.last_name or ''}".strip()
-    return full_name or user.display_name or user.email
 
 
 def _build_recap_data(request, slug: str, params: dict[str, Any]) -> tuple[dict[str, Any] | None, Response | None]:
@@ -137,13 +138,13 @@ def _build_recap_data(request, slug: str, params: dict[str, Any]) -> tuple[dict[
     if is_workspace_admin and requested_assignee_ids:
         assignee_filter_ids: list[str] | None = requested_assignee_ids
         users = User.objects.filter(id__in=requested_assignee_ids)
-        assignee_scope_label = ", ".join(_format_user_name(u) for u in users) or "Member Terpilih"
+        assignee_scope_label = ", ".join(format_user_name(u) for u in users) or "Member Terpilih"
     elif is_workspace_admin and scope == "all":
         assignee_filter_ids = None
         assignee_scope_label = "Semua Member Workspace"
     else:
         assignee_filter_ids = [str(request.user.id)]
-        assignee_scope_label = _format_user_name(request.user)
+        assignee_scope_label = format_user_name(request.user)
 
     base_qs = (
         Issue.objects.filter(
@@ -184,8 +185,8 @@ def _build_recap_data(request, slug: str, params: dict[str, Any]) -> tuple[dict[
 
     issues_qs = (
         base_qs.distinct()
-        .select_related("project", "state", "estimate_point")
-        .prefetch_related("assignees", "labels", "issue_module__module")
+        .select_related(*WORK_ITEM_ROW_SELECT_RELATED)
+        .prefetch_related(*WORK_ITEM_ROW_PREFETCH_RELATED)
         .order_by("-completed_at", "-updated_at")
     )
 
@@ -199,56 +200,13 @@ def _build_recap_data(request, slug: str, params: dict[str, Any]) -> tuple[dict[
     completed_tasks = 0
 
     for issue in issues:
-        project_id_str = str(issue.project_id)
-        project_name = issue.project.name if issue.project else ""
-        identifier = f"{issue.project.identifier}-{issue.sequence_id}" if issue.project else str(issue.sequence_id)
-        state_name = issue.state.name if issue.state else ""
-        state_group = issue.state.group if issue.state else ""
-        priority = issue.priority or "none"
-
-        if state_group == StateGroup.COMPLETED.value:
+        row = build_work_item_row(issue, last_cycles)
+        if row["state_group"] == StateGroup.COMPLETED.value:
             completed_tasks += 1
-
-        project_counter[(project_id_str, project_name)] += 1
-        priority_counter[priority] += 1
-        state_group_counter[state_group] += 1
-
-        assignee_names = ", ".join(_format_user_name(a) for a in issue.assignees.all())
-        label_names = ", ".join(label.name for label in issue.labels.all())
-        module_names = ", ".join(
-            im.module.name for im in issue.issue_module.all() if getattr(im, "module", None)
-        )
-        cycle_issue = last_cycles.get(issue.id)
-        cycle_name = cycle_issue.cycle.name if cycle_issue and cycle_issue.cycle else ""
-
-        completed_str = (
-            timezone.localtime(issue.completed_at).strftime("%Y-%m-%d %H:%M") if issue.completed_at else ""
-        )
-        start_str = issue.start_date.isoformat() if issue.start_date else ""
-        target_str = issue.target_date.isoformat() if issue.target_date else ""
-        estimate_str = str(issue.estimate_point.value) if issue.estimate_point else ""
-
-        rows.append(
-            {
-                "id": str(issue.id),
-                "identifier": identifier,
-                "name": issue.name,
-                "project_id": project_id_str,
-                "project_name": project_name,
-                "state_name": state_name,
-                "state_group": state_group,
-                "priority": priority,
-                "assignees": assignee_names,
-                "labels": label_names,
-                "cycle_name": cycle_name,
-                "modules": module_names,
-                "start_date": start_str,
-                "target_date": target_str,
-                "completed_at": completed_str,
-                "estimate": estimate_str,
-                "description": (issue.description_stripped or "").strip(),
-            }
-        )
+        project_counter[(row["project_id"], row["project_name"])] += 1
+        priority_counter[row["priority"]] += 1
+        state_group_counter[row["state_group"]] += 1
+        rows.append(row)
 
     by_project = [
         {"project_id": pid, "project_name": pname, "count": count}

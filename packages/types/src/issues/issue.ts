@@ -169,6 +169,13 @@ export type TBulkSubscribeIssuesPayload = {
   action?: "subscribe" | "unsubscribe";
 };
 
+export type TBulkExportFormat = "xlsx" | "csv";
+
+export type TBulkExportIssuesPayload = {
+  issue_ids: string[];
+  format: TBulkExportFormat;
+};
+
 export type TWorkItemWidgets = "sub-work-items" | "relations" | "links" | "attachments";
 
 export type TIssueServiceType = EIssueServiceType.ISSUES | EIssueServiceType.EPICS | EIssueServiceType.WORK_ITEMS;

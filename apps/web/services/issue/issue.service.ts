@@ -12,6 +12,7 @@ import type {
   IIssueDisplayProperties,
   TBulkMoveIssuesPayload,
   TBulkOperationsPayload,
+  TBulkExportIssuesPayload,
   TBulkSubscribeIssuesPayload,
   TIssue,
   TIssueActivity,
@@ -21,6 +22,7 @@ import type {
   TIssueSubIssues,
 } from "@plane/types";
 // services
+import { extractFilename, saveBlob } from "@/helpers/file-download.helper";
 import { APIService } from "@/services/api.service";
 
 export class IssueService extends APIService {
@@ -436,6 +438,26 @@ export class IssueService extends APIService {
       .catch((error) => {
         throw error?.response?.data;
       });
+  }
+
+  /** Download the selected work items as .xlsx or .csv; resolves with the saved filename. */
+  async bulkExportIssues(workspaceSlug: string, projectId: string, data: TBulkExportIssuesPayload): Promise<string> {
+    const response = await this.post(
+      `/api/workspaces/${workspaceSlug}/projects/${projectId}/bulk-export-issues/`,
+      data,
+      {
+        responseType: "blob",
+      }
+    ).catch((error) => {
+      throw error?.response?.data;
+    });
+    const filename = extractFilename(response.headers?.["content-disposition"], `work-items.${data.format}`);
+    saveBlob(
+      response.data,
+      filename,
+      data.format === "csv" ? "text/csv" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    return filename;
   }
 
   async getIssueMetaFromURL(

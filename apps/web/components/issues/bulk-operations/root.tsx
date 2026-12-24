@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 import {
@@ -12,22 +12,28 @@ import {
   CloseOutline,
   DeleteOutline,
   EditOutline,
+  ExportOutline,
+  FileOutline,
+  FileSpreadsheetOutline,
   TransferWorkItemOutline,
 } from "@makeplane/propel/icons";
 import { EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
-import type { TIssuePriorities } from "@plane/types";
+import type { TBulkExportFormat } from "@plane/types";
 import { Button } from "@makeplane/propel/components/button";
 import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@makeplane/propel/components/menu";
 import { setToast } from "@plane/blocks/toast";
 import { cn } from "@plane/utils";
+// components
+import { LabelSelect } from "@/components/dropdowns/label/label-select";
+import { MemberSelect } from "@/components/dropdowns/member/member-select";
+import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
+import { StateSelect } from "@/components/dropdowns/state/state-select";
 // hooks
 import { useIssues } from "@/hooks/store/use-issues";
-import { useLabel } from "@/hooks/store/use-label";
-import { useMember } from "@/hooks/store/use-member";
 import { useMultipleSelectStore } from "@/hooks/store/use-multiple-select-store";
-import { useProjectState } from "@/hooks/store/use-project-state";
 import { useUserPermissions } from "@/hooks/store/user";
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
@@ -42,14 +48,6 @@ type Props = {
   selectionHelpers: TSelectionHelper;
 };
 
-const QUICK_PRIORITIES: Array<{ value: TIssuePriorities; label: string }> = [
-  { value: "urgent", label: "Urgent" },
-  { value: "high", label: "High" },
-  { value: "medium", label: "Medium" },
-  { value: "low", label: "Low" },
-  { value: "none", label: "None" },
-];
-
 const issueService = new IssueService();
 
 export const IssueBulkOperationsRoot = observer(function IssueBulkOperationsRoot(props: Props) {
@@ -61,16 +59,13 @@ export const IssueBulkOperationsRoot = observer(function IssueBulkOperationsRoot
   const { isSelectionActive, selectedEntityIds } = useMultipleSelectStore();
   const storeType = useIssueStoreType();
   const { issues: issuesStore } = useIssues(storeType);
-  const { getProjectStates } = useProjectState();
-  const { getProjectLabels } = useLabel();
-  const {
-    project: { getProjectMemberIds },
-    getUserDetails,
-  } = useMember();
   const { allowPermissions } = useUserPermissions();
 
   // local states
   const [isQuickUpdating, setIsQuickUpdating] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [pendingAssigneeIds, setPendingAssigneeIds] = useState<string[]>([]);
+  const [pendingLabelIds, setPendingLabelIds] = useState<string[]>([]);
   const [wizardState, setWizardState] = useState<{
     isOpen: boolean;
     action: TBulkOperationAction;
@@ -86,21 +81,6 @@ export const IssueBulkOperationsRoot = observer(function IssueBulkOperationsRoot
 
   const isProjectAdmin =
     !!slug && !!pid && allowPermissions([EUserPermissions.ADMIN], EUserPermissionsLevel.PROJECT, slug, pid);
-
-  const projectStates = useMemo(() => (pid ? (getProjectStates(pid) ?? []) : []), [getProjectStates, pid]);
-  const projectLabels = useMemo(() => (pid ? (getProjectLabels(pid) ?? []) : []), [getProjectLabels, pid]);
-  const projectMembers = useMemo(() => {
-    if (!pid) return [];
-    const ids = getProjectMemberIds(pid, false) ?? [];
-    return ids
-      .map((id) => {
-        const user = getUserDetails(id);
-        if (!user) return null;
-        const name = `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim() || user.display_name || user.email;
-        return { id, name };
-      })
-      .filter((u): u is { id: string; name: string } => Boolean(u));
-  }, [getProjectMemberIds, getUserDetails, pid]);
 
   if (!isSelectionActive || selectionHelpers.isSelectionDisabled || !slug || !pid) return null;
 
@@ -137,6 +117,22 @@ export const IssueBulkOperationsRoot = observer(function IssueBulkOperationsRoot
     }
   };
 
+  const runExport = async (format: TBulkExportFormat) => {
+    setIsExporting(true);
+    try {
+      const filename = await issueService.bulkExportIssues(slug, pid, { issue_ids: selectedEntityIds, format });
+      setToast({
+        type: "success",
+        title: t("bulk_ops.toasts.export_title"),
+        message: t("bulk_ops.toasts.export_success", { count: selectedEntityIds.length, filename }),
+      });
+    } catch {
+      setToast({ type: "error", title: t("error"), message: t("bulk_ops.toasts.export_error") });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <>
       <BulkOperationsWizardModal
@@ -169,80 +165,53 @@ export const IssueBulkOperationsRoot = observer(function IssueBulkOperationsRoot
           </div>
 
           {/* Quick State */}
-          <select
-            aria-label={t("common.state")}
-            value=""
+          <StateSelect
+            projectId={pid}
+            value={null}
+            onChange={(stateId) => void runQuickUpdate({ state_id: stateId })}
+            variant="pill-lg"
+            placeholder={t("common.state")}
             disabled={isQuickUpdating}
-            onChange={(e) => {
-              if (e.target.value) void runQuickUpdate({ state_id: e.target.value });
-            }}
-            className="h-8 rounded-md border border-subtle bg-surface-2 px-2 text-caption-sm-medium text-secondary hover:text-primary"
-          >
-            <option value="">{t("common.state")}...</option>
-            {projectStates.map((st) => (
-              <option key={st.id} value={st.id}>
-                {st.name}
-              </option>
-            ))}
-          </select>
+          />
 
           {/* Quick Priority */}
-          <select
-            aria-label={t("common.priority")}
-            value=""
+          <PrioritySelect
+            value={null}
+            onChange={(priority) => void runQuickUpdate({ priority })}
+            variant="pill-lg"
+            placeholder={t("common.priority")}
             disabled={isQuickUpdating}
-            onChange={(e) => {
-              if (e.target.value) void runQuickUpdate({ priority: e.target.value as TIssuePriorities });
+          />
+
+          {/* Quick Add Assignees: picked in the open menu, added when it closes */}
+          <MemberSelect
+            multiple
+            projectId={pid}
+            value={pendingAssigneeIds}
+            onChange={setPendingAssigneeIds}
+            onClose={() => {
+              if (pendingAssigneeIds.length > 0)
+                void runQuickUpdate({ assignee_ids: pendingAssigneeIds }, { assignee_ids: "add" });
+              setPendingAssigneeIds([]);
             }}
-            className="h-8 rounded-md border border-subtle bg-surface-2 px-2 text-caption-sm-medium text-secondary hover:text-primary"
-          >
-            <option value="">{t("common.priority")}...</option>
-            {QUICK_PRIORITIES.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+            variant="pill-lg"
+            placeholder={t("common.assignees")}
+            disabled={isQuickUpdating}
+          />
 
-          {/* Quick Add Assignee */}
-          {projectMembers.length > 0 && (
-            <select
-              aria-label={t("common.assignees")}
-              value=""
-              disabled={isQuickUpdating}
-              onChange={(e) => {
-                if (e.target.value) void runQuickUpdate({ assignee_ids: [e.target.value] }, { assignee_ids: "add" });
-              }}
-              className="h-8 rounded-md border border-subtle bg-surface-2 px-2 text-caption-sm-medium text-secondary hover:text-primary"
-            >
-              <option value="">+ {t("common.assignee")}</option>
-              {projectMembers.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.name}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {/* Quick Add Label */}
-          {projectLabels.length > 0 && (
-            <select
-              aria-label={t("common.labels")}
-              value=""
-              disabled={isQuickUpdating}
-              onChange={(e) => {
-                if (e.target.value) void runQuickUpdate({ label_ids: [e.target.value] }, { label_ids: "add" });
-              }}
-              className="h-8 rounded-md border border-subtle bg-surface-2 px-2 text-caption-sm-medium text-secondary hover:text-primary"
-            >
-              <option value="">+ {t("common.label")}</option>
-              {projectLabels.map((lbl) => (
-                <option key={lbl.id} value={lbl.id}>
-                  {lbl.name}
-                </option>
-              ))}
-            </select>
-          )}
+          {/* Quick Add Labels: picked in the open menu, added when it closes */}
+          <LabelSelect
+            projectId={pid}
+            value={pendingLabelIds}
+            onChange={setPendingLabelIds}
+            onClose={() => {
+              if (pendingLabelIds.length > 0) void runQuickUpdate({ label_ids: pendingLabelIds }, { label_ids: "add" });
+              setPendingLabelIds([]);
+            }}
+            variant="pill-lg"
+            placeholder={t("common.labels")}
+            disabled={isQuickUpdating}
+          />
 
           {/* Action Buttons */}
           <div className="flex items-center gap-1.5 border-l border-subtle pl-2">
@@ -279,6 +248,34 @@ export const IssueBulkOperationsRoot = observer(function IssueBulkOperationsRoot
               iconPosition="start"
               onClick={() => setWizardState({ isOpen: true, action: "archive", step: 2 })}
             />
+            <Menu>
+              <MenuTrigger
+                render={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    stretch="auto"
+                    type="button"
+                    disabled={isQuickUpdating || isExporting}
+                    label={t("bulk_ops.bar.export")}
+                    icon={<Icon icon={<ExportOutline className="size-3.5" />} />}
+                    iconPosition="start"
+                  />
+                }
+              />
+              <MenuContent side="top" align="end">
+                <MenuItem
+                  icon={<Icon icon={FileSpreadsheetOutline} />}
+                  label={t("bulk_ops.export.xlsx")}
+                  onClick={() => void runExport("xlsx")}
+                />
+                <MenuItem
+                  icon={<Icon icon={FileOutline} />}
+                  label={t("bulk_ops.export.csv")}
+                  onClick={() => void runExport("csv")}
+                />
+              </MenuContent>
+            </Menu>
             {isProjectAdmin && (
               <Button
                 variant="danger-outline"

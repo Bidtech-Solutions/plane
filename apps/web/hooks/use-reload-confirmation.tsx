@@ -35,16 +35,18 @@ const useReloadConfirmations = (isActive = true, message?: string, defaultShowAl
       const anchorElement = eventTarget.closest("a") as HTMLAnchorElement;
       const isAnchorTargetBlank = anchorElement.getAttribute("target") === "_blank";
       if (isAnchorTargetBlank) return;
+      // a download link (e.g. a generated export file) saves a file and does not leave the page
+      if (anchorElement.hasAttribute("download")) return;
       // show confirm dialog
       const isLeaving = confirm(alertMessage);
       if (isLeaving) {
-        onLeave && onLeave();
+        onLeave?.();
       } else {
         event.preventDefault();
         event.stopPropagation();
       }
     },
-    [isActive, showAlert]
+    [isActive, showAlert, alertMessage, onLeave]
   );
 
   useEffect(() => {
