@@ -144,7 +144,9 @@ jobs:
 
       - name: Back up database, update and restart
         run: |
-          ssh plane-server bash -s -- "$DEPLOY_PATH" "sha-${GITHUB_SHA::7}" <<'EOF'
+          set -o pipefail
+          ssh plane-server bash -s -- "$DEPLOY_PATH" "sha-${GITHUB_SHA::7}" <<'EOF' | tee "$RUNNER_TEMP/deploy.log"
+          # This script is read from stdin: every command below that could read stdin gets </dev/null.
           set -euo pipefail
           cd "$1"
           TAG="$2"
@@ -155,7 +157,8 @@ jobs:
           # Database backup before migrations run. Keeps the 7 newest.
           if $COMPOSE ps --status running --services | grep -qx plane-db; then
             # The container sets PGHOST=plane-db (TCP, needs a password): dump over the local socket instead.
-            $COMPOSE exec -T plane-db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -w -h /var/run/postgresql -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+            # </dev/null: this script arrives on stdin, and `exec` would otherwise swallow the rest of it.
+            $COMPOSE exec -T plane-db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -w -h /var/run/postgresql -U "$POSTGRES_USER" "$POSTGRES_DB"' </dev/null \
               | gzip > "backups/plane-${STAMP}-${TAG}.sql.gz"
             ls -1t backups/plane-*.sql.gz | tail -n +8 | xargs -r rm --
           fi
@@ -171,18 +174,25 @@ jobs:
             echo "APP_RELEASE=${TAG}" >> plane.env
           fi
 
-          $COMPOSE pull
-          $COMPOSE up -d
+          echo "Deploying ${TAG}"
+          $COMPOSE pull </dev/null
+          $COMPOSE up -d </dev/null
 
           # Fail the job if the database migration fails.
           MIGRATOR="$($COMPOSE ps -aq migrator)"
           CODE="$(timeout 600 docker wait "$MIGRATOR")"
           if [ "$CODE" != "0" ]; then
-            $COMPOSE logs --tail 100 migrator
+            $COMPOSE logs --tail 100 migrator </dev/null
             echo "Migration failed with exit code $CODE"
             exit 1
           fi
 
-          $COMPOSE ps
-          docker image prune -f
+          $COMPOSE ps </dev/null
+          docker image prune -f </dev/null
+          echo "DEPLOY_DONE ${TAG}"
           EOF
+          # A script cut short still exits 0 over ssh: require its last line.
+          if ! grep -q '^DEPLOY_DONE ' "$RUNNER_TEMP/deploy.log"; then
+            echo "::error::The deploy script stopped before it finished; the server may still run the previous release."
+            exit 1
+          fi
